@@ -92,7 +92,7 @@ public function getProjects(): JsonResponse
         }
     }
 
-      public function insertAllocation(Request $request): JsonResponse
+     /*  public function insertAllocation(Request $request): JsonResponse
         {
             $validated = $request->validate([
                 'employee_id' => ['required', 'integer'],
@@ -137,6 +137,59 @@ public function getProjects(): JsonResponse
                 ], 500);
             }
         }
+ */
+        
+        public function insertAllocation(Request $request): JsonResponse
+{
+    try {
+
+        $validated = $request->validate([
+            'id' => 'nullable|integer',
+            'employee_id' => 'required|integer',
+            'project_id' => 'required|integer',
+            'allocation_status' => 'required|integer|in:0,1,2',
+            'allocation_start' => 'required|date',
+            'allocation_end' => 'nullable|date|after_or_equal:allocation_start',
+            'allocation_percentage' => 'required|numeric|min:0.01|max:100',
+        ]);
+
+         if (!empty($validated['id'])) {
+
+            $exists = DB::table('employee_project_allocations')
+                ->where('id', $validated['id'])
+                ->where('deleted_at', 0)
+                ->exists();
+
+            if (!$exists) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Allocation record not found.'
+                ], 404);
+            }
+        }
+
+        $result = $this->eligibilityService->insertAllocation($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => !empty($validated['id'])
+                ? 'Allocation updated successfully.'
+                : 'Allocation inserted successfully.',
+            'data' => $result
+        ], 200);
+
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        throw $e;
+
+    } catch (\Exception $e) {
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Something went wrong.',
+            'error' => $e->getMessage()
+        ], 500);
+    }
+}
 
     public function getProjectAllocationlist(){
 

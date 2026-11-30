@@ -67,23 +67,18 @@ class ResourceEligibilityService
 
 
 
-// module 4
 
  // Module 4: Resource matching
-    // Module 4: Retrieve resources and their evidence
-   // =====================================================
-// MODULE 4: AI-BASED SKILL MATCHING ENGINE
-// =====================================================
 
  public function getResourceMatches(int $projectId, bool $forceRefresh = false): array {
-    // 1. Get project requirements
+    // project requirements
     $project = $this->repository->getProjectById($projectId);
 
     if (!$project) {
         throw new \InvalidArgumentException('Project not found.');
     }
 
-    // 2. Get eligibility results
+    // eligibility results
     $eligibilityResponse = $this->repository->checkProjectEligibility($projectId);
    
 
@@ -94,7 +89,7 @@ class ResourceEligibilityService
 
     $eligibility = $eligibilityResponse['data'] ?? $eligibilityResponse;
 
-    // 3. Extract every eligibility category
+    //  Extract eligibility category
     $eligibleResources = $eligibility['eligible'] ?? [];
     $futureResources = $eligibility['futureAvailability'] ?? [];
     $partialResources = $eligibility['partialAvailability'] ?? [];
@@ -102,7 +97,7 @@ class ResourceEligibilityService
     $afterProjectResources = $eligibility['availableAfterProject'] ?? [];
     $excluded = $eligibility['excluded'] ?? [];
 
-    // 4. Combine candidates without duplicates
+    // Combine candidates without duplicates
     $resources = collect($eligibleResources)
         ->concat($futureResources)
         ->concat($partialResources)
@@ -299,10 +294,7 @@ class ResourceEligibilityService
             'availability' => $availabilityScore * ($weights['availability'] / 100),
         ];
 
-        $suitabilityScore = round(
-            array_sum($weightedScores),
-            2
-        );
+        $suitabilityScore = round(array_sum($weightedScores),2);
 
         //  Mandatory constraints
         $mandatoryConstraintsMet = empty($missingMandatory);
@@ -334,7 +326,7 @@ class ResourceEligibilityService
             $mandatoryConstraintsMet = false;
         }
 
-        // 15. Determine availability and conflict status
+        // availability and conflict status
         $availableAtProjectStart = (bool) $this->value(
             $resource,
             'availableAtProjectStart',
@@ -369,38 +361,60 @@ class ResourceEligibilityService
             $hasConflict = true;
         }
 
-        // 16. Deployment eligibility
-        $deploymentEligible =
+        //  Deployment eligibility
+       /*  $deploymentEligible =
             $availableAtProjectStart &&
             $availableDuringProject &&
             !$availableAfterProject &&
-            $availabilityScore >= 50 &&
-            !$hasConflict &&
+            $availabilityScore >= 50 && !$hasConflict &&
             $mandatoryConstraintsMet &&
             $experienceEligible &&
-            $proficiencyEligible;
+            $proficiencyEligible; */
 
-        // 17. Candidate availability category
+           // Check whether employee is available now during the project.
+            $isAvailableNow =
+                $availableDuringProject &&
+                !$availableAfterProject &&
+                !$this->value($resource, 'futureAvailability', false);
+
+            $deploymentEligible =
+                $isAvailableNow &&
+                $availabilityScore >= 50 &&
+                !$hasConflict &&
+                $mandatoryConstraintsMet &&
+                $experienceEligible &&
+                $proficiencyEligible;
+
+        // Candidate availability category
         if ($availableAfterProject) {
             $availabilityStatus = 'Available After Project';
         } elseif ($hasConflict) {
             $availabilityStatus = 'Allocation Conflict';
-        } elseif (!$availableAtProjectStart && $availableDuringProject) {
-            $availabilityStatus = 'Future Availability';
+       /*  } elseif (!$availableAtProjectStart && $availableDuringProject) {
+            $availabilityStatus = 'Future Availability'; */
+          } elseif ($this->value($resource, 'futureAvailability', false) &&
+            $availableDuringProject) {
+           $availabilityStatus = 'Future Availability';  
         } elseif (!$availableAtProjectStart) {
             $availabilityStatus = 'Not Available At Project Start';
         } else {
             $availabilityStatus = 'Available';
         }
 
-        // 18. Match category
+        // Match category
         if (!$mandatoryConstraintsMet) {
             $category = 'Partial Skill Match';
         } elseif ($hasConflict) {
             $category = 'Allocation Conflict';
-        } elseif (!$availableAtProjectStart && $availableDuringProject) {
+        } /* elseif (!$availableAtProjectStart && $availableDuringProject) {
             $category = 'Future Availability';
-        } elseif ($availableAfterProject) {
+        } */
+        elseif (
+    $this->value($resource, 'futureAvailability', false) &&
+    $availableDuringProject
+) 
+    $category = 'Future Availability';
+         elseif ($availableAfterProject) {
             $category = 'Available After Project';
         } elseif ($deploymentEligible) {
             $category = 'Eligible';
@@ -408,7 +422,7 @@ class ResourceEligibilityService
             $category = 'Not Immediately Deployable';
         }
 
-        // 19. Explanation
+        // Explanation
         $explanation = $this->buildMatchExplanation(
             $matchedMandatory,
             $missingMandatory,
@@ -422,7 +436,7 @@ class ResourceEligibilityService
             $mandatoryConstraintsMet
         );
 
-        // 20. AI candidate recommendation
+        //  Ai candidate recommendation
         $aiCandidateData = [
             'employee' => $resource,
             'suitabilityScore' => $suitabilityScore,
@@ -470,7 +484,7 @@ class ResourceEligibilityService
             }
         }
 
-        // 21. Recommendation
+        // Recommendation
         if (!$mandatoryConstraintsMet) {
             $recommendation = 'Partial Match - Mandatory skills missing';
         } elseif ($hasConflict) {
@@ -491,7 +505,7 @@ class ResourceEligibilityService
             $recommendation = 'Low Match - For stakeholder review';
         }
 
-        // 22. Build candidate result
+        //candidate result
         $matches[] = [
             'employee' => $resource,
             'evidence' => $evidence,
@@ -527,7 +541,7 @@ class ResourceEligibilityService
         ];
     }
 
-    // 23. Rank candidates:
+    // Rank candidates:
     // Deployment-ready first, then mandatory skill match, then score
     usort($matches, function (array $a, array $b): int {
 
@@ -551,7 +565,7 @@ class ResourceEligibilityService
 
     unset($match);
 
-    // 24. Only deployment-ready candidates go to AI squad recommendation
+    // Only deployment-ready candidates go to AI squad recommendation
     $deploymentMatches = array_values(
         array_filter($matches, function (array $match): bool {
             return $match['deploymentEligible'] === true;
@@ -564,7 +578,7 @@ class ResourceEligibilityService
         $forceRefresh
     );
 
-    // 25. Project status
+    // Project status
     $statusMap = [
         1 => 'pending',
         2 => 'active',
@@ -580,7 +594,7 @@ class ResourceEligibilityService
         ? ($statusMap[(int) $projectStatus] ?? 'unknown')
         : ($projectStatus ?? 'unknown');
 
-    // 26. Counts
+    //  Counts
     $eligibleCount = count(array_filter(
         $matches,
         fn (array $match): bool => $match['deploymentEligible'] === true
@@ -604,7 +618,7 @@ class ResourceEligibilityService
             $match['mandatoryConstraintsMet'] === false
     ));
 
-    // 27. Final response
+    // Final response
     return [
         'success' => true,
         'projectId' => $projectId,
@@ -643,12 +657,8 @@ class ResourceEligibilityService
 }
 
 
-// Safely read fields from an array or object.
-private function value(
-    $source,
-    string $key,
-    $default = null
-) {
+//  read fields from an array or object.
+private function value($source,string $key,$default = null) {
     if (is_array($source)) {
         return $source[$key] ?? $default;
     }
@@ -840,14 +850,14 @@ private function normalizeSkills($skills): array
         throw new \InvalidArgumentException('Employee not found.');
     }
 
-    // Get the selected employee's data.
+    // selected employee's data.
     $candidate = [
         'employee' => (array) $employee,
         'suitabilityScore' => 50,
         'mandatoryConstraintsMet' => false,
     ];
 
-    // Get the latest matching result if available.
+    //  latest matching result if available.
     $matchesData = $this->getResourceMatches($projectId);
 
     foreach ($matchesData['data'] as $match) {
@@ -866,7 +876,7 @@ private function normalizeSkills($skills): array
         }
     }
 
-    // Always generate a fresh recommendation for this employee.
+    //  generate a fresh recommendation for this employee.
     $insights = $this->aiService->generateCandidateRecommendation(
         (array) $project,
         $candidate,
@@ -901,10 +911,7 @@ private function normalizeSkills($skills): array
     }
 
 
-   public function skillGapAnalysis(
-    int $projectId,
-    int $employeeId
-): array {
+   public function skillGapAnalysis(int $projectId,int $employeeId): array {
 
     if ($projectId <= 0 || $employeeId <= 0) {
         throw new \InvalidArgumentException(
@@ -912,11 +919,8 @@ private function normalizeSkills($skills): array
         );
     }
 
-    // Get repository result
-    $result = $this->repository->skillGapAnalysis(
-        $projectId,
-        $employeeId
-    );
+    // repository result
+    $result = $this->repository->skillGapAnalysis($projectId,$employeeId);
 
     if (empty($result)) {
         throw new \InvalidArgumentException(
