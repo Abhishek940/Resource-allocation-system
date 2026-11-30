@@ -43,7 +43,7 @@ class EmployeeRepository implements EmployeeRepositoryInterface
     }
 
     public function getAllEmployees(){
-        return DB:: table($this->table)->select('id', 'employeeName')->where('deleted_at','0')->get();
+        return DB:: table($this->table)->select('id', 'employeeCode','employeeName')->where('deleted_at','0')->get();
     }
     
 }
