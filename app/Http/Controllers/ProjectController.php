@@ -28,6 +28,27 @@ class ProjectController extends Controller
     return response()->json($projects);
     }
 
+       public function getEligibleProjectsForEmployee(int $employeeId)
+        {
+            try {
+
+                $projects = $this->projectService->getEligibleProjectsForEmployee($employeeId);
+
+                return response()->json([
+                    'status' => true,
+                    'message' => 'Eligible projects fetched successfully.',
+                    'data' => $projects
+                ], 200);
+
+            } catch (\Exception $e) {
+
+                return response()->json([
+                    'status' => false,
+                    'message' => $e->getMessage()
+                ], 500);
+            }
+        }
+
      public function createProject(ProjectRequest $request): JsonResponse
     {
         $project = $this->projectService->createProject(

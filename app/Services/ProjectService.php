@@ -7,16 +7,22 @@ use App\Repositories\ProjectRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 class ProjectService
 {
      public function __construct(
-        private ProjectRepositoryInterface $projectRepository
+        private ProjectRepositoryInterface $projectRepository,
     ) {}
 
     public function getAll(int $perPage = 10): LengthAwarePaginator
     {
         return $this->projectRepository->getAll($perPage);
     }
+
+  public function getEligibleProjectsForEmployee(int $employeeId)
+{
+    return $this->projectRepository->getEligibleProjectsForEmployee($employeeId);
+}
 
     public function getProjectById(int $id): Project
     {

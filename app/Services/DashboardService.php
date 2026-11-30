@@ -16,74 +16,195 @@ class DashboardService
         $this->dashboardRepository = $dashboardRepository;
     }
 
-    public function getDashboardCounts(): array
-    {
-        // Active projects
-        $projects = $this->dashboardRepository->getActiveProjects();
-      //  dd($projects);
-        $totalActiveProjects = $projects->count();
-        // Bench resources
-        $totalBenchResources = $this->dashboardRepository->getBenchResourceCount();
-        $matchingEmployees = [];
-        $strongMatchEmployees = [];
-        $upskillingEmployees = [];
-        $totalSkillOccurrences = 0;
+  
+public function getDashboardCounts(): array
+{
+   
+    $projectsWithoutSuitableCandidates = [];
+    $skillGaps = [];
 
-        foreach ($projects as $project) {
-           // dd($project);
+    // Active projects
+    $projects = $this->dashboardRepository->getActiveProjects();
 
-            // Count mandatory skills
-            $skills = $this->parseSkills($project->mandatoryskills ?? '' );
-            $totalSkillOccurrences += count($skills);
-            // Check project eligibility through resource eligibility service
-            $eligibility = $this->checkProjectEligibility((int) $project->id );
-           // dd($eligibility);
-            // Eligible resources
-            /* foreach ($eligibility['eligible'] ?? [] as $employee) {
-                $employeeId = $employee['employeeId'];
-                $matchingEmployees[$employeeId] = true;
-                if ($employee['mandatoryMatchPercentage'] >= 100) {
-                    $strongMatchEmployees[$employeeId] = true;
-                }
-            } */
+    $totalActiveProjects = $projects->count();
 
-                // Eligible resources and strong-match candidates.
-                foreach ($eligibility['eligible'] ?? [] as $employee) {
+    // Bench resources
+    $totalBenchResources = $this->dashboardRepository->getBenchResourceCount();
 
-                    $employeeId = (int) ($employee['employeeId'] ?? 0);
+    $matchingEmployees = [];
+    $strongMatchEmployees = [];
+    $upskillingEmployees = [];
 
-                    if (!$employeeId) {
-                        continue;
-                    }
+    $skillFrequency = [];
 
-                    // Count unique employees matching at least one project.
-                    $matchingEmployees[$employeeId] = true;
+    foreach ($projects as $project) {
 
-                    // Count unique employees satisfying all strong-match conditions.
-                    if ($this->isStrongMatchCandidate($employee)) {
-                        $strongMatchEmployees[$employeeId] = true;
-                    }
-                }
+        // Count mandatory skills
+        $skills = $this->parseSkills($project->mandatorySkills ?? '');
 
-            // Candidates requiring upskilling
-            foreach ($eligibility['partialAvailability'] ?? [] as $employee) {
+        foreach ($skills as $skill) {
 
-                if (!empty($employee['missingMandatorySkills'])) {
-                    $employeeId = $employee['employeeId'];
-                    $upskillingEmployees[$employeeId] = true;
-                }
+            $key = strtolower(trim($skill));
+
+            if (!isset($skillFrequency[$key])) {
+                $skillFrequency[$key] = [
+                    'skill' => trim($skill),
+                    'count' => 0
+                ];
+            }
+
+            $skillFrequency[$key]['count']++;
+        }
+
+        // project eligibility
+        $eligibility = $this->checkProjectEligibility((int) $project->id);
+
+        // -----------------------------------------
+        // no suitable candidates
+        // -----------------------------------------
+
+        if (empty($eligibility['eligible'])) {
+
+            $projectsWithoutSuitableCandidates[] = [
+                'projectId' => $project->id,
+                'projectCode' => $project->projectCode ?? '',
+                'projectName' => $project->projectName ?? ''
+            ];
+        }
+
+        // -----------------------------------------
+        // Eligible resources and strong matches
+        // -----------------------------------------
+
+        foreach ($eligibility['eligible'] ?? [] as $employee) {
+
+            $employeeId = (int) ($employee['employeeId'] ?? 0);
+
+            if (!$employeeId) {
+                continue;
+            }
+
+            $matchingEmployees[$employeeId] = true;
+
+            if ($this->isStrongMatchCandidate($employee)) {
+                $strongMatchEmployees[$employeeId] = true;
             }
         }
 
-        return [
-            'totalActiveProjects' => $totalActiveProjects,
-            'totalBenchResources' => $totalBenchResources,
-            'resourcesMatchingRequirements' => count($matchingEmployees),
-            'strongMatchCandidates' => count($strongMatchEmployees),
-            'candidatesRequiringUpskilling' => count($upskillingEmployees),
-            'frequentlyRequestedSkills' => $totalSkillOccurrences,
+        // -----------------------------------------
+        // Candidates requiring upskilling
+        // -----------------------------------------
+
+        foreach ($eligibility['partialAvailability'] ?? [] as $employee) {
+
+            $employeeId = (int) ($employee['employeeId'] ?? 0);
+
+            if (!$employeeId) {
+                continue;
+            }
+
+            $missingSkills = $employee['missingMandatorySkills'] ?? [];
+
+            if (is_string($missingSkills)) {
+                $missingSkills = $this->parseSkills($missingSkills);
+            }
+
+            if (!empty($missingSkills)) {
+
+                $upskillingEmployees[$employeeId] = true;
+
+                // -----------------------------------------
+                // Skill gaps across available workforce
+                // -----------------------------------------
+
+                foreach ($missingSkills as $skill) {
+
+                    $skill = trim((string) $skill);
+
+                    if ($skill === '') {
+                        continue;
+                    }
+
+                    $key = strtolower($skill);
+
+                    if (!isset($skillGaps[$key])) {
+                        $skillGaps[$key] = [
+                            'skill' => $skill,
+                           // 'employeeIds' => []
+                           'employees' => []
+                        ];
+                    }
+
+                    // remove duplicate employee count for the same skill
+                    $skillGaps[$key]['employeeIds'][$employeeId] = true;
+                   $skillGaps[$key]['employees'][$employeeId] = [
+                    'employeeId' => $employeeId,
+                    'employeeName' => $employee['employeeName'] ?? '',
+                    'employeeCode' => $employee['employeeCode'] ?? ''
+                ];
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------
+    // Sort most requested skills
+    // -----------------------------------------
+
+    uasort($skillFrequency, function ($a, $b) {
+        return $b['count'] <=> $a['count'];
+    });
+
+    // -----------------------------------------
+    // Sort skill gaps by affected employee count
+    // -----------------------------------------
+
+    uasort($skillGaps, function ($a, $b) {
+       // return count($b['employeeIds']) <=> count($a['employeeIds']);
+         return count($b['employees']) <=> count($a['employees']);
+    });
+
+    // skill gap response
+    $skillGapsResponse = [];
+
+    foreach ($skillGaps as $gap) {
+
+        $skillGapsResponse[] = [
+            'skill' => $gap['skill'],
+            'employeeCount' => count($gap['employeeIds']),
+             'employees' => array_values($gap['employees'])
         ];
     }
+
+     return [
+        'totalActiveProjects' => $totalActiveProjects,
+        'totalBenchResources' => $totalBenchResources,
+        'resourcesMatchingRequirements' => count($matchingEmployees),
+        'strongMatchCandidates' => count($strongMatchEmployees),
+        'candidatesRequiringUpskilling' => count($upskillingEmployees),
+
+        // most frequently requested skills
+        'frequentlyRequestedSkills' => count($skillFrequency),
+        'mostRequestedSkills' => array_values($skillFrequency),
+
+        // Requirements without suitable candidates
+        'requirementsWithoutSuitableCandidates' =>
+            count($projectsWithoutSuitableCandidates),
+
+        'projectsWithoutSuitableCandidates' =>
+            $projectsWithoutSuitableCandidates,
+
+        // Skill gaps across workforce
+        'totalSkillGaps' => count($skillGapsResponse),
+        'skillGapsAcrossWorkforce' => $skillGapsResponse,
+
+        // Pending implementation: requires database records
+        'recommendationsAwaitingManagementReview' => null,
+
+        // Pending implementation: requires database records
+        'finalAllocationDecisionsRecorded' => null
+    ];
+}
 
       private function checkProjectEligibility(int $projectId): array
         {
@@ -114,6 +235,15 @@ class DashboardService
                 return [];
             }
 
+              // Support array input
+           /*  if (is_string($skills)) {
+                $skills = explode(',', $skills);
+            }
+
+            if (!is_array($skills)) {
+                return [];
+            } */
+
             return collect(explode(',', $skills))
                 ->map(fn($skill) => trim($skill))
                 ->filter()
@@ -121,6 +251,7 @@ class DashboardService
                 ->values()
                 ->all();
         }
+
 
 
         public function getMatchingResources(): array
@@ -419,6 +550,7 @@ public function getUpskillingCandidates(): array
         'resources' => $resources
     ];
 }
+
 
 
 }

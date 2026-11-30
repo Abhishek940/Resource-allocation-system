@@ -32,6 +32,9 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/dashboard/matching-resources', [DashboardContrller::class, 'getMatchingResources']);
     route::get('/dashboard/strong-match-candidates',[DashboardContrller::class,'getstrongMatchCandidates']);
     Route::get('/dashboard/upskilling-candidates',[DashboardContrller::class, 'getUpskillingCandidates']);
+    // eligible project for employee
+    Route::get('/eligible-projects/{employeeId}',[ProjectController::class, 'getEligibleProjectsForEmployee']
+);
 
    
   

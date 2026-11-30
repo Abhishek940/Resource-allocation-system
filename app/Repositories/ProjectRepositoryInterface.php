@@ -6,6 +6,8 @@ interface ProjectRepositoryInterface
 {
    public function getAll(int $perPage = 10): LengthAwarePaginator;
 
+     public function getEligibleProjectsForEmployee(int $employeeId);
+
     public function findById(int $id): ?Project;
 
     public function createProject(array $data):int;
