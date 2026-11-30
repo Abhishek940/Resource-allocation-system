@@ -42,6 +42,8 @@ export class ProjectService {
     return this.http.delete(`${this.apiUrl}/delete/project/${id}`);
   }
 
+
+  
   getProjectdropdownlist(): Observable<any> {
     return this.http.get(`${this.apiUrl}/projectdropdown`);
   }

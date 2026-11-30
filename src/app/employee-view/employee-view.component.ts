@@ -24,6 +24,7 @@ export class EmployeeViewComponent implements OnInit {
   totalRecords: number = 0;
   pageSizes: number[] = [5, 10, 25, 50];
 
+  
   // Edit Modal State
   isEditModalOpen: boolean = false;
   editEmployeeForm!: FormGroup;

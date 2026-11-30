@@ -4,6 +4,7 @@ import { ResourceEligibilityService } from '../services/resource-eligibility.ser
 import { formatDate } from '@angular/common';
 type CandidateView = 'eligible' | 'all' | 'excluded';
 
+
 @Component({
   selector: 'app-skill-matching',
   standalone: true,

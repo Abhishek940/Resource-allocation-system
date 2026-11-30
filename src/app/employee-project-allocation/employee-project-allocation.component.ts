@@ -75,6 +75,8 @@ allocationList: any[] = [];
     });
   }
 
+  
+
    getProjectAllocationlist():void {
     this.resourceEligibilityservice.getAllocationlist().subscribe({
       next: (res:any) => {

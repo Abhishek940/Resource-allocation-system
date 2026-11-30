@@ -144,6 +144,8 @@ export class ProjectViewComponent {
     });
   }
 
+  
+
   goBack(): void {
     this.router.navigate(['/dashboard']);
   }
